@@ -272,3 +272,19 @@
   .direction .featured--refined .exclusive-title-open{display:block;-webkit-line-clamp:unset;overflow:visible}
   .direction .featured--refined .featured-actions{margin-top:auto}
 }
+
+.direction .media-about .media-portrait {
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 3 / 5;
+}
+.direction .media-about .media-portrait img {
+  display: block;
+  object-position: 50% 80%;
+}
+@media (max-width: 650px) {
+  .direction .media-about .media-portrait {
+    aspect-ratio: 4 / 5;
+    max-height: 390px;
+  }
+}
