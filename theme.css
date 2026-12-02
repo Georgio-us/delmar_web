@@ -234,3 +234,41 @@
 @media(max-width:650px){.direction .mobile-property-features:not(:empty){display:grid;gap:10px;margin:18px 0;font-size:14px;color:#59634a}.direction .mobile-property-features>span{display:flex;align-items:center;gap:10px}.direction .mobile-property-features svg{width:22px;height:22px;flex:none;stroke-width:1.5}}
 @media(max-width:650px){.direction .selection-grid button[aria-pressed=true] svg,.direction .selection-grid button[aria-pressed=true] svg :is(path,circle,rect,ellipse){stroke:currentColor}}
 @media(min-width:651px){.direction .featured--refined .mobile-exclusive-details,.direction .catalog-card .catalog-mobile-location,.direction .service-panel .mobile-service-label,.direction .service-panel .mobile-service-proof,.direction .mobile-filter-summary,.direction .mobile-property-features{display:none}}
+
+/* Size the carousel for its longest visible copy, without clipping any slide. */
+.direction .featured--refined .featured-panel:not(:has(.exclusive-inline-form)){
+  height:auto;
+  grid-template-rows:auto;
+}
+.direction .featured--refined .featured-copy{
+  height:auto;
+  min-height:var(--exclusive-copy-height,0px);
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.direction .featured--refined .featured-size-probe{
+  position:absolute;
+  visibility:hidden;
+  pointer-events:none;
+  box-sizing:border-box;
+  min-height:0;
+}
+.direction .featured--refined .featured-specs>span{min-width:0}
+.direction .featured--refined .featured-specs :is(strong,small),
+.direction .featured--refined .featured-image-facts span{white-space:normal;overflow-wrap:anywhere}
+.direction .featured--refined .featured-image-facts{max-width:calc(100% - 24px)}
+.direction .featured--refined .featured-image-facts span{min-width:0}
+.direction .featured--refined .featured-image-facts svg{flex:none}
+@media(min-width:901px){
+  .direction .featured--refined .featured-panel:not(:has(.exclusive-inline-form)){min-height:548px;grid-template-rows:minmax(auto,1fr)}
+  .direction .featured--refined .featured-panel:not(:has(.exclusive-inline-form)) .featured-image{height:auto}
+  .direction .featured--refined .featured-panel:not(:has(.exclusive-inline-form)) .featured-image>img{position:absolute;inset:0;object-fit:cover}
+}
+@media(min-width:901px) and (max-width:1100px){
+  .direction .featured--refined .featured-panel:not(:has(.exclusive-inline-form)){min-height:625px}
+}
+@media(max-width:650px){
+  .direction .featured--refined h2{height:auto;min-height:2.3em;overflow:visible}
+  .direction .featured--refined .exclusive-title-open{display:block;-webkit-line-clamp:unset;overflow:visible}
+  .direction .featured--refined .featured-actions{margin-top:auto}
+}

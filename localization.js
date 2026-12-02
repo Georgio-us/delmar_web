@@ -364,6 +364,7 @@ function setSiteLanguage(language) {
   document.querySelectorAll('[data-language]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.language === language)))
   languageOptions.hidden = true; languageTrigger.setAttribute('aria-expanded','false')
   localizeDOM()
+  document.dispatchEvent(new Event('delmar:language-changed'))
 }
 languageTrigger.addEventListener('click',()=>{const open=languageOptions.hidden;languageOptions.hidden=!open;languageTrigger.setAttribute('aria-expanded',String(open))})
 document.querySelectorAll('[data-language]').forEach(button=>button.addEventListener('click',()=>{setSiteLanguage(button.dataset.language);(button.closest('.menu-languages') ? button : languageTrigger).focus()}))

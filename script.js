@@ -107,7 +107,8 @@ function updateCatalog(scroll = false) {
     const priceMatch = price.value === 'all' || (price.value === 'request' ? amount === null : amount !== null && (price.value === 'above' ? amount >= 200000 : amount <= Number(price.value)))
     return priceMatch && (activeGoal === 'all' || (card.dataset.goals || '').split(' ').includes(activeGoal)) &&
       (activeDeveloper === 'all' || card.dataset.developer === activeDeveloper) &&
-      (district.value === 'all' || card.dataset.district === district.value) &&
+      (district.value === 'all' || card.dataset.district === district.value ||
+        (district.value === 'primorsky' && ['arkadia','center'].includes(card.dataset.district))) &&
       (type.value === 'all' || card.dataset.type === type.value) &&
       (rooms.value === 'all' || card.dataset.rooms === rooms.value) &&
       (area.value === 'all' || Number(card.dataset.area) >= Number(area.value))
@@ -366,26 +367,81 @@ function renderExclusive() {
   if (!exclusiveItems.length) return
   exclusiveIndex = Math.min(exclusiveIndex,exclusiveItems.length-1)
   const item = exclusiveItems[exclusiveIndex]
-  const heading = $('#featured-title')
-  const titleButton = document.createElement('button')
-  titleButton.type = 'button'; titleButton.className = 'exclusive-title-open'
-  item.title.split('\n').forEach((line, index) => { if (index) titleButton.append(document.createElement('br')); titleButton.append(document.createTextNode(line)) })
-  titleButton.addEventListener('click', () => openProperty(exclusiveItems[exclusiveIndex]?.propertyId))
-  heading.replaceChildren(titleButton)
-  $('#exclusive-price').textContent = formatPropertyPrice(propertyInventory.find(property => property.id === exclusiveItems[exclusiveIndex]?.propertyId).price)
-  const location = $('.featured-location')
-  location.replaceChildren(location.querySelector('svg'), document.createTextNode(' ' + item.location))
-  const property=propertyInventory.find(p=>p.id===item.propertyId),display=item.display||defaultExclusiveDisplay(item)
-  $$('.featured-specs>span').forEach((span,index)=>{const f=display.stats[index];span.querySelector('svg').replaceWith(propertyIcon(f.icon));span.querySelector('strong').textContent=displayFeatureValue(property,f);span.querySelector('small').textContent=f.label})
-  $('.featured-copy>p:not(.featured-location)').textContent = item.description
+  const { property, display } = renderExclusiveCopy($('.featured-copy'), item, exclusiveIndex)
   const image = $('.featured-image>img'); image.src = item.image; image.alt = item.alt
   $$('.featured-image-facts>span').forEach((span,index)=>{const f=display.photoFacts[index];span.replaceChildren(propertyIcon(f.icon),document.createTextNode(' '+displayFeatureValue(property,f)))})
-  let code=$('.featured-code');if(!code){code=document.createElement('span');code.className='featured-code';$('.featured-meta').append(code)}code.textContent=propertyCode(property);code.dataset.noI18n=''
-  $('#exclusive-count').textContent = `${exclusiveIndex + 1} / ${exclusiveItems.length}`
-  presentation.href = item.pdf || '#contact'
-  if (item.pdf) presentation.setAttribute('download','DELMAR-penthouse-presentation.pdf'); else presentation.removeAttribute('download')
-  $('.action-label',presentation).textContent = item.pdf ? 'Получить презентацию' : 'Запросить презентацию'
 }
+function renderExclusiveCopy(copy, item, index, language) {
+  const localize = value => language ? translateText(value, language) : value
+  const property = propertyInventory.find(p => p.id === item.propertyId)
+  const display = item.display || defaultExclusiveDisplay(item)
+  const titleButton = document.createElement('button')
+  titleButton.type = 'button'
+  titleButton.className = 'exclusive-title-open'
+  item.title.split('\n').forEach((line, i) => {
+    if (i) titleButton.append(document.createElement('br'))
+    titleButton.append(document.createTextNode(localize(line)))
+  })
+  titleButton.addEventListener('click', () => openProperty(item.propertyId))
+  $('h2', copy).replaceChildren(titleButton)
+  $('.featured-price', copy).textContent = formatPropertyPrice(property.price)
+  const location = $('.featured-location', copy)
+  location.replaceChildren(location.querySelector('svg'), document.createTextNode(' ' + localize(item.location)))
+  $$('.featured-specs>span', copy).forEach((span, i) => {
+    const feature = display.stats[i]
+    span.querySelector('svg').replaceWith(propertyIcon(feature.icon))
+    span.querySelector('strong').textContent = localize(displayFeatureValue(property, feature))
+    span.querySelector('small').textContent = localize(feature.label)
+  })
+  $('.featured-copy>p:not(.featured-location)', copy).textContent = localize(item.description)
+  let code = $('.featured-code', copy)
+  if (!code) {
+    code = document.createElement('span')
+    code.className = 'featured-code'
+    code.dataset.noI18n = ''
+    $('.featured-meta', copy).append(code)
+  }
+  code.textContent = propertyCode(property)
+  $('.exclusive-count', copy).textContent = `${index + 1} / ${exclusiveItems.length}`
+  const button = $('.presentation-button', copy)
+  button.href = item.pdf || '#contact'
+  button.toggleAttribute('download', Boolean(item.pdf))
+  if (item.pdf) button.download = 'DELMAR-penthouse-presentation.pdf'
+  $('.action-label', button).textContent = localize(item.pdf ? 'Получить презентацию' : 'Запросить презентацию')
+  return { property, display }
+}
+
+const exclusivePanel = $('.featured-panel')
+const exclusiveCopy = $('.featured-copy')
+function sizeExclusiveCopy() {
+  const width = exclusiveCopy.getBoundingClientRect().width
+  if (!width || !exclusiveItems.length) return
+  const probe = exclusiveCopy.cloneNode(true)
+  probe.classList.add('featured-size-probe')
+  probe.dataset.noI18n = ''
+  probe.inert = true
+  probe.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'))
+  probe.style.width = width + 'px'
+  exclusivePanel.append(probe)
+  let height = 0
+  try {
+    exclusiveItems.forEach((item, index) => {
+      renderExclusiveCopy(probe, item, index, typeof translateText === 'function' ? document.documentElement.lang : null)
+      height = Math.max(height, probe.getBoundingClientRect().height)
+    })
+  } finally {
+    probe.remove()
+  }
+  exclusiveCopy.style.setProperty('--exclusive-copy-height', Math.ceil(height) + 'px')
+}
+let exclusiveCopyWidth = 0
+new ResizeObserver(([entry]) => {
+  if (entry.contentRect.width === exclusiveCopyWidth) return
+  exclusiveCopyWidth = entry.contentRect.width
+  sizeExclusiveCopy()
+}).observe(exclusiveCopy)
+document.addEventListener('delmar:language-changed', sizeExclusiveCopy)
+document.fonts.ready.then(sizeExclusiveCopy)
 $('#exclusive-prev').addEventListener('click', () => { exclusiveIndex = (exclusiveIndex + exclusiveItems.length - 1) % exclusiveItems.length; renderExclusive() })
 $('#exclusive-next').addEventListener('click', () => { exclusiveIndex = (exclusiveIndex + 1) % exclusiveItems.length; renderExclusive() })
 presentation.addEventListener('click', event => {
@@ -481,4 +537,4 @@ propertyForm.addEventListener('submit',event=>{event.preventDefault();submitLead
 
 renderExclusive()
 
-document.addEventListener('delmar:content-changed',()=>{cards=$$('.catalog-card');rebuildExclusives();renderExclusive();updateCatalog();if(propertyDialog.open){if(propertyInventory.some(p=>p.id===currentProperty.id))openProperty(currentProperty.id);else propertyDialog.close()}})
+document.addEventListener('delmar:content-changed',()=>{cards=$$('.catalog-card');rebuildExclusives();renderExclusive();sizeExclusiveCopy();updateCatalog();if(propertyDialog.open){if(propertyInventory.some(p=>p.id===currentProperty.id))openProperty(currentProperty.id);else propertyDialog.close()}})
