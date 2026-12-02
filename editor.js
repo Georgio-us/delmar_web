@@ -102,10 +102,10 @@ async function persistEditor(next,message){
   controls.forEach(([control])=>control.disabled=true);editorNotice('Сохраняем изменения…')
   try{await ContentRepository.save(next);syncEditorUI();editorNotice(message);return true}catch(error){if(error.status===401){editorActive=false;ContentRepository.config.authenticated=false;syncEditorUI()}editorNotice(error.message||'Не удалось сохранить изменения.');return false}finally{controls.forEach(([control,disabled])=>control.disabled=disabled)}
 }
-function showPropertyEditor(id){
+function showPropertyEditor(id, { onSaved, focusPhotos = false } = {}){
   const snapshot=ContentRepository.getSnapshot(),property=snapshot.properties.find(p=>p.id===id)||{title:'',location:'',price:'',area:'',rooms:1,kind:'new',district:'primorsky',developer:'',description:'',photos:[],tags:'',goals:'',pdf:''}
   editorContent.innerHTML='<button type="button" class="editor-back editor-button">К списку объектов</button><form id="editor-property-form" novalidate><div class="editor-fields"></div><div class="editor-photo-preview"></div><div class="editor-form-actions"><button class="editor-button editor-primary" type="submit">Сохранить объект</button></div></form>'
-  editorContent.querySelector('.editor-back').addEventListener('click',showObjectList)
+  editorContent.querySelector('.editor-back').addEventListener('click',()=>focusPhotos ? editorRoot.close() : showObjectList())
   const form=editorContent.querySelector('form'),fields=form.querySelector('.editor-fields')
   editorField(fields,'Название','title',property.title);editorField(fields,'Расположение','location',property.location)
   editorField(fields,'Цена, USD','price',property.price,'number');editorField(fields,'Площадь, м²','area',property.area,'number');editorField(fields,'Комнаты','rooms',property.rooms,'number')
@@ -120,6 +120,18 @@ function showPropertyEditor(id){
   const pdf=editorField(fields,'Ссылка на PDF — необязательно','pdf',property.pdf||'')
   const pdfUploader=editorField(fields,'Загрузить презентацию PDF — до 20 МБ','pdf-upload','','file');pdfUploader.accept='application/pdf';pdfUploader.parentElement.classList.add('editor-file-upload')
   const pdfStatus=document.createElement('p');pdfStatus.className='editor-upload-note';pdfStatus.textContent=pdf.value?'Презентация прикреплена. Можно заменить файл или удалить ссылку.':'PDF не прикреплён.';pdfUploader.parentElement.after(pdfStatus)
+  if(focusPhotos){
+    pdfStatus.hidden=true
+    const photoPreview=form.querySelector('.editor-photo-preview')
+    const instructions=document.createElement('p')
+    instructions.className='editor-intro editor-wide'
+    instructions.textContent='Выберите фотографии и сохраните объект. Они появятся в галерее, а обложку можно будет выбрать в оформлении эксклюзива.'
+    fields.prepend(instructions,uploader.parentElement,photoPreview)
+    uploader.parentElement.classList.add('editor-wide')
+    photoPreview.classList.add('editor-wide')
+    form.querySelector('[type=submit]').textContent='Сохранить объект и вернуться'
+    editorContent.querySelector('.editor-back').textContent='Вернуться к эксклюзиву'
+  }
   let photoReadPending=false
   function preview(){
     const container=form.querySelector('.editor-photo-preview');container.replaceChildren()
@@ -150,15 +162,27 @@ function showPropertyEditor(id){
   })
   editorChoices(fields,'Особенности для подбора','tags',property.tags,[['sea','У моря'],['family','Для семьи'],['large','Просторные квартиры']])
   editorChoices(fields,'Цель покупки','goals',property.goals,[['life','Для жизни'],['investment','Для инвестиций']])
+  if(focusPhotos){
+    const visibleFields=[uploader.parentElement,form.querySelector('.editor-photo-preview'),fields.querySelector('.editor-intro')]
+    for(const field of fields.children)field.hidden=!visibleFields.includes(field)
+  }
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(photoReadPending)return
     const data=new FormData(form),next=ContentRepository.getSnapshot()
     const updated={...property,id:id||'p'+String(Math.max(0,...next.properties.map(p=>/^p\d+$/.test(p.id)?Number(p.id.slice(1)):0),...(next.trash||[]).map(entry=>/^p\d+$/.test(entry.property.id)?Number(entry.property.id.slice(1)):0))+1).padStart(3,'0'),title:String(data.get('title')).trim(),location:String(data.get('location')).trim(),price:Number(data.get('price')),area:Number(data.get('area')),rooms:Number(data.get('rooms')),floor:data.get('floor')===''?null:Number(data.get('floor')),baths:data.get('baths')===''?null:Number(data.get('baths')),terraceArea:data.get('terraceArea')===''?null:Number(data.get('terraceArea')),kind:data.get('kind'),type:data.get('kind')==='new'?'Новостройка':'Вторичная недвижимость',district:data.get('district'),developer:data.get('developer'),description:String(data.get('description')).trim(),photos:String(data.get('photos')).split('\n').map(x=>x.trim()).filter(Boolean),tags:[...data.getAll('tags'),data.get('kind'),...(data.get('district')==='center'?['center']:[])].join(' '),goals:data.getAll('goals').join(' '),pdf:String(data.get('pdf')).trim()}
     const index=next.properties.findIndex(p=>p.id===id);if(index>=0)next.properties[index]=updated;else next.properties.unshift(updated)
+    const exclusive=next.editorial.exclusives.find(slot=>slot.propertyId===id)
+    if(exclusive && exclusive.display){
+      const cover=property.photos[exclusive.display.cover]
+      exclusive.display.cover=Math.max(0,updated.photos.indexOf(cover))
+    }
     cleanCollections(next)
-    if(await persistEditor(next,'Объект сохранён.')){showObjectList();editorNotice('Объект сохранён. Каталог и подборки обновлены.')}
+    if(await persistEditor(next,'Объект сохранён.')){
+      if(onSaved)onSaved(updated)
+      else{showObjectList();editorNotice('Объект сохранён. Каталог и подборки обновлены.')}
+    }
   })
-  editorOpen(id?'Редактировать объект':'Новый объект')
+  editorOpen(focusPhotos ? 'Фотографии объекта · '+propertyCode(property) : id?'Редактировать объект':'Новый объект')
 }
 function showDeleteProperty(id){
   const state=ContentRepository.getSnapshot(),property=state.properties.find(p=>p.id===id);if(!property)return
@@ -215,7 +239,7 @@ function showExclusiveList(){
 function editExclusiveInline(id){
  if(!editorActive)return
  finishExclusiveInline()
- const state=ContentRepository.getSnapshot(),p=state.properties.find(p=>p.id===id),slot=structuredClone(state.editorial.exclusives.find(slot=>slot.propertyId===id));if(!slot)return
+ const state=ContentRepository.getSnapshot();let p=state.properties.find(p=>p.id===id);const slot=structuredClone(state.editorial.exclusives.find(slot=>slot.propertyId===id));if(!slot)return
  exclusiveIndex=exclusiveItems.findIndex(item=>item.propertyId===id);renderExclusive()
  const panel=document.querySelector('.featured-panel'),copy=panel.querySelector('.featured-copy');copy.hidden=true
  panel.querySelectorAll('.editor-inline').forEach(button=>button.hidden=true)
@@ -223,8 +247,40 @@ function editExclusiveInline(id){
  const heading=document.createElement('h3');heading.textContent='Оформление эксклюзива · '+propertyCode(p);form.append(heading)
  const fields=document.createElement('div');fields.className='editor-fields';form.append(fields)
  const title=editorField(fields,'Заголовок в блоке','display-title',slot.title,'textarea'),description=editorField(fields,'Короткое описание','display-description',slot.description,'textarea')
- const cover=document.createElement('div');cover.className='editor-cover-choices';const coverLabel=document.createElement('p');coverLabel.textContent='Обложка: выберите фотографию объекта';form.append(coverLabel,cover)
- p.photos.forEach((src,index)=>{const button=editorButton('',()=>{slot.display.cover=index;previewDisplay()});button.setAttribute('aria-label','Обложка: фото '+(index+1));const image=document.createElement('img');image.src=src;image.alt='Фото '+(index+1);button.append(image);cover.append(button)})
+ const cover=document.createElement('div')
+ cover.className='editor-cover-choices'
+ const coverLabel=document.createElement('p')
+ coverLabel.textContent='Обложка: выберите фотографию из галереи объекта'
+ const uploadPhotos=editorButton('Загрузить фото объекта',()=>showPropertyEditor(id,{
+   focusPhotos:true,
+   onSaved(updated){
+     const selectedPhoto=p.photos[slot.display.cover]
+     p=updated
+     slot.display.cover=Math.max(0,p.photos.indexOf(selectedPhoto))
+     editorRoot.close()
+     if(!form.isConnected)return
+     copy.hidden=true
+     panel.querySelectorAll('.editor-inline').forEach(button=>button.hidden=true)
+     renderCoverChoices()
+     previewDisplay()
+     cover.querySelector('button[aria-pressed=true]')?.focus()
+     status.textContent='Галерея сохранена. Выберите обложку и сохраните оформление.'
+   }
+ }))
+ form.append(coverLabel,uploadPhotos,cover)
+ function renderCoverChoices(){
+   cover.replaceChildren()
+   p.photos.forEach((src,index)=>{
+     const button=editorButton('',()=>{slot.display.cover=index;previewDisplay()})
+     button.setAttribute('aria-label','Обложка: фото '+(index+1))
+     const image=document.createElement('img')
+     image.src=src
+     image.alt='Фото '+(index+1)
+     button.append(image)
+     cover.append(button)
+   })
+ }
+ renderCoverChoices()
  const sourceOptions=[['custom','Своя подпись'],['area','Площадь объекта'],['rooms','Комнаты'],['price','Цена объекта'],['floor','Этаж'],['baths','Ванные'],['terrace','Терраса'],['sea','Вид на море'],['location','Расположение']]
  for(const [key,label]of [['stats','Характеристики под заголовком'],['photoFacts','Подписи на фотографии']]){const h=document.createElement('h4');h.textContent=label;form.append(h);slot.display[key].forEach((feature,index)=>{const row=document.createElement('div');row.className='editor-feature-row';const result=document.createElement('p');result.className='editor-feature-preview';row.append(result);const palette=document.createElement('div');palette.className='editor-icon-palette';palette.setAttribute('aria-label',label+' '+(index+1));for(const icon of Object.keys(propertyIcons)){const button=editorButton('',()=>{feature.icon=icon;palette.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.icon===icon)));previewDisplay()});button.dataset.icon=icon;button.setAttribute('aria-label',propertyIconLabels[icon]);button.setAttribute('aria-pressed',String(feature.icon===icon));button.append(propertyIcon(icon));palette.append(button)}row.append(palette);const data=document.createElement('div');data.className='editor-fields';row.append(data);const source=editorField(data,'Значение '+(index+1),'source-'+key+index,feature.source,'text',sourceOptions),text=editorField(data,'Своя подпись '+(index+1),'text-'+key+index,feature.text),caption=editorField(data,'Пояснение '+(index+1),'label-'+key+index,feature.label);function update(){feature.source=source.value;feature.text=text.value;feature.label=caption.value;text.disabled=feature.source!=='custom';text.parentElement.hidden=text.disabled;previewDisplay()}source.addEventListener('change',update);text.addEventListener('input',update);caption.addEventListener('input',update);text.disabled=feature.source!=='custom';text.parentElement.hidden=text.disabled;if(key==='photoFacts'){caption.parentElement.hidden=true;feature.label=''}form.append(row)})}
  const status=document.createElement('p');status.className='inline-editor-status';status.setAttribute('role','status');const actions=document.createElement('div');actions.className='editor-form-actions';const save=document.createElement('button');save.type='submit';save.className='editor-button editor-primary';save.textContent='Сохранить оформление';actions.append(save,editorButton('Отмена',()=>{finishExclusiveInline();renderExclusive();syncEditorUI()}),editorButton('Другие эксклюзивы',()=>{finishExclusiveInline();renderExclusive();showExclusiveList()}));form.append(actions,status)
